@@ -1,0 +1,9 @@
+api-*
+docker-compose.yaml
+.env
+exported_images/*
+core
+.venv
+service-registry
+Dockerfile
+OLD*

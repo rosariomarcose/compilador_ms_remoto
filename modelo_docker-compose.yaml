@@ -1,0 +1,50 @@
+services:
+  mysql:
+    image: mysql:8.0.29
+    container_name: mysql
+    environment:
+      - MYSQL_DATABASE=${NOME_BD}
+      - MYSQL_ROOT_PASSWORD=${SENHA_BD}
+      - TZ=America/Sao_Paulo
+    volumes:
+      - ./bd:/var/lib/mysql
+      - ./mysql/my.cnf:/etc/mysql/conf.d/custom.cnf
+    ports:
+      - "3306:3306"
+    networks:
+      - spring-cloud-network
+    restart: always
+    mem_limit: 600m
+    labels:
+      - "com.ucd.monitor=true"
+      - "com.ucd.locked=true"
+
+  api-nova:
+    image: ${USUARIO_GITHUB}/ms-apinova:${TAG}
+    container_name: api-nova
+    environment:
+      PROFILE: homolog
+      ADDITIONAL_OPTS: >
+        -XX:+UseContainerSupport
+        -XX:InitialRAMPercentage=20
+        -XX:MaxRAMPercentage=75
+        -XX:NativeMemoryTracking=summary
+      BANCO_HOST: ${HOST_BD}
+      BANCO_PORTA: ${PORTA_BD}
+      BANCO_NOME: ${NOME_BD}
+      BANCO_USUARIO: ${USUARIO_BD}
+      BANCO_SENHA: ${SENHA_BD}
+    ports:
+      - "8000:8000"
+    networks:
+      - network
+    restart: always
+    mem_limit: 500m
+    cpus: 1.0
+    labels:
+      - "com.ucd.monitor=true" # Opicional - parte da ferramenta de autoupdate
+
+networks:
+  network:
+    external: true   # Para usar a ferramenta autoupdate
+    name: docker_network
