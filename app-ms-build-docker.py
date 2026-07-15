@@ -32,27 +32,12 @@ def criar_env_remoto(variaveis_env, branch):
 TAG="{branch}"
 PORTA_BD="{variaveis_env.get('PORTA_BD', '3306')}"
 HOST_BD="{variaveis_env.get('HOST_BD', 'mysql')}"
-NOME_BD="{variaveis_env.get('NOME_BD', 'waybe')}"
+NOME_BD="{variaveis_env.get('NOME_BD', 'bd_banco')}"
 USUARIO_BD="{variaveis_env.get('USUARIO_BD', 'root')}"
 SENHA_BD="{variaveis_env.get('SENHA_BD', 'root')}"
 
-# Variáveis do service registry (Eureka)
-EUREKA_USER="{variaveis_env.get('EUREKA_USER', 'renan')}"
-EUREKA_PASS="{variaveis_env.get('EUREKA_PASS', 'renan123')}"
-EUREKA_HOST="{variaveis_env.get('EUREKA_HOST', 'service-registry')}"
-EUREKA_PORT="{variaveis_env.get('EUREKA_PORT', '8761')}"
-
 # Timezone padrão
 TZ="{variaveis_env.get('TZ', 'America/Sao_Paulo')}"
-
-# Variáveis do Kafka
-KAFKA_HOST="{variaveis_env.get('KAFKA_HOST', '192.168.5.237')}"
-KAFKA_PORTA="{variaveis_env.get('KAFKA_PORTA', '9092')}"
-
-# Variáveis do Redis
-REDIS_HOST="{variaveis_env.get('REDIS_HOST', 'redis')}"
-REDIS_PORTA="{variaveis_env.get('REDIS_PORTA', '6379')}"
-REDIS_SENHA="{variaveis_env.get('REDIS_SENHA', 'sft6033')}"
 """
     return env_template
 
@@ -81,19 +66,10 @@ def atualizar_env_remoto(ssh_client, remote_env_path, variaveis_env, branch):
     variaveis_padrao = {
         "PORTA_BD": variaveis_env.get('PORTA_BD', '3306'),
         "HOST_BD": variaveis_env.get('HOST_BD', 'mysql'),
-        "NOME_BD": variaveis_env.get('NOME_BD', 'waybe'),
+        "NOME_BD": variaveis_env.get('NOME_BD', 'bd_banco'),
         "USUARIO_BD": variaveis_env.get('USUARIO_BD', 'root'),
         "SENHA_BD": variaveis_env.get('SENHA_BD', 'root'),
-        "EUREKA_USER": variaveis_env.get('EUREKA_USER', 'renan'),
-        "EUREKA_PASS": variaveis_env.get('EUREKA_PASS', 'renan123'),
-        "EUREKA_HOST": variaveis_env.get('EUREKA_HOST', 'service-registry'),
-        "EUREKA_PORT": variaveis_env.get('EUREKA_PORT', '8761'),
         "TZ": variaveis_env.get('TZ', 'America/Sao_Paulo'),
-        "KAFKA_HOST": variaveis_env.get('KAFKA_HOST', '192.168.5.237'),
-        "KAFKA_PORTA": variaveis_env.get('KAFKA_PORTA', '9092'),
-        "REDIS_HOST": variaveis_env.get('REDIS_HOST', 'redis'),
-        "REDIS_PORTA": variaveis_env.get('REDIS_PORTA', '6379'),
-        "REDIS_SENHA": variaveis_env.get('REDIS_SENHA', 'sft6033')
     }
 
     for chave, valor in variaveis_padrao.items():
@@ -205,7 +181,6 @@ def gerar_dockerfile(base_dir, projeto):
             f.writelines(linhas_originais)
         return jar_name
 
-    # Detectar se a imagem é Alpine (apk) ou Debian/Ubuntu (apt)
     if "alpine" in imagem_base.lower():
         install_maven = "RUN apk add --no-cache openjdk17 maven"
     else:
@@ -245,6 +220,30 @@ RUN cd {projeto} && mvn clean package -DskipTests=true
 
     print(f"✅ Dockerfile gerado com sucesso para o projeto {projeto} (base: {imagem_base}).")
     return jar_name
+
+def ler_imagem_do_compose(projeto, compose_path, branch):
+    try:
+        with open(compose_path, "r") as file:
+            compose = yaml.safe_load(file)
+            if projeto in compose["services"]:
+                imagem = compose["services"][projeto].get("image")
+                if imagem:
+                    if '${TAG}' in imagem:
+                        imagem = imagem.replace('${TAG}', branch)
+                    elif '$TAG' in imagem:
+                        imagem = imagem.replace('$TAG', branch)
+                    if '${BRANCH}' in imagem:
+                        imagem = imagem.replace('${BRANCH}', branch)
+                    elif '$BRANCH' in imagem:
+                        imagem = imagem.replace('$BRANCH', branch)
+                    return imagem
+                else:
+                    return None
+            else:
+                return None
+    except Exception as e:
+        print(f"❌ ERRO ao ler docker-compose.yaml para obter imagem: {e}")
+        sys.exit(1)
 
 def atualizar_branch_no_env(branch):
     try:
@@ -405,6 +404,7 @@ REMOTE_HOST = variaveis_env.get("REMOTE_HOST")
 REMOTE_USER = variaveis_env.get("REMOTE_USER")
 REMOTE_PASSWORD = variaveis_env.get("REMOTE_PASSWORD")
 REMOTE_SSH_KEY = variaveis_env.get("REMOTE_SSH_KEY")
+REMOTE_PRIVATE_KEY = variaveis_env.get("REMOTE_PRIVATE_KEY")
 REMOTE_COMPOSE_DIR = variaveis_env.get("REMOTE_COMPOSE_DIR")
 
 if not REMOTE_HOST or not REMOTE_USER or not REMOTE_COMPOSE_DIR:
@@ -456,11 +456,34 @@ ssh_client = paramiko.SSHClient()
 ssh_client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
 
 try:
+    # 1. Se houver REMOTE_SSH_KEY (RSA antigo)
     if REMOTE_SSH_KEY:
         private_key = paramiko.RSAKey.from_private_key_file(REMOTE_SSH_KEY)
         ssh_client.connect(REMOTE_HOST, username=REMOTE_USER, pkey=private_key)
+        print("🔑 Conectado via chave RSA (REMOTE_SSH_KEY).")
+    # 2. Se houver REMOTE_PRIVATE_KEY (caminho para chave privada)
+    elif REMOTE_PRIVATE_KEY:
+        try:
+            private_key = paramiko.RSAKey.from_private_key_file(REMOTE_PRIVATE_KEY)
+        except FileNotFoundError:
+            print(f"❌ ERRO: Arquivo de chave privada não encontrado em '{REMOTE_PRIVATE_KEY}'. Verifique o caminho.")
+            sys.exit(1)
+        except paramiko.SSHException:
+            # Se não for RSA, tenta Ed25519
+            try:
+                private_key = paramiko.Ed25519Key.from_private_key_file(REMOTE_PRIVATE_KEY)
+            except FileNotFoundError:
+                print(f"❌ ERRO: Arquivo de chave privada não encontrado em '{REMOTE_PRIVATE_KEY}'. Verifique o caminho.")
+                sys.exit(1)
+            except paramiko.SSHException:
+                print("❌ ERRO: Não foi possível carregar a chave privada. Verifique o formato (RSA ou Ed25519).")
+                sys.exit(1)
+        ssh_client.connect(REMOTE_HOST, username=REMOTE_USER, pkey=private_key)
+        print("🔑 Conectado via chave privada (REMOTE_PRIVATE_KEY).")
+    # 3. Caso contrário, usa senha
     else:
         ssh_client.connect(REMOTE_HOST, username=REMOTE_USER, password=REMOTE_PASSWORD)
+        print("🔑 Conectado com senha.")
 
     print("✅ Conexão SSH estabelecida.")
 
@@ -498,8 +521,13 @@ try:
                 print(f"❌ ERRO: Não foi possível obter o JAR_NAME para o projeto {projeto}.")
                 sys.exit(1)
 
-            imagem_nome = projeto.replace("-", "")
-            docker_image = f"{GITHUB_USER}/ms-{imagem_nome}:{branch}"
+            docker_image = ler_imagem_do_compose(projeto, COMPOSE_PATH, branch)
+            if not docker_image:
+                imagem_nome = projeto.replace("-", "")
+                docker_image = f"{GITHUB_USER}/ms-{imagem_nome}:{branch}"
+                print(f"⚠️  Imagem não definida no compose, usando fallback: {docker_image}")
+            else:
+                print(f"🔍 Nome da imagem obtido do compose: {docker_image}")
 
             print(f"\n🐳 Build da imagem Docker: {docker_image}")
             result = subprocess.run(
