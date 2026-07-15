@@ -2,7 +2,7 @@
 
 **Autor:** Marcos Rosário
 **Criado em:** 24/03/2025
-**Última atualização:** 14/07/2026
+**Última atualização:** 15/07/2026
 
 ## Descrição
 
@@ -35,6 +35,7 @@ Exemplo:
 REMOTE_HOST="192.168.0.209"
 REMOTE_USER="root"
 REMOTE_PASSWORD="sua_senha"
+REMOTE_PRIVATE_KEY="C:\\Users\user\\.ssh\\id_rsa"
 REMOTE_COMPOSE_DIR="/opt/microsservicos/"
 ```
 
@@ -45,6 +46,7 @@ REMOTE_COMPOSE_DIR="/opt/microsservicos/"
 | `REMOTE_HOST`        | Endereço IP ou hostname do servidor remoto.                                           |
 | `REMOTE_USER`        | Usuário utilizado para conexão via SSH.                                               |
 | `REMOTE_PASSWORD`    | Senha do usuário SSH.                                                                 |
+| `REMOTE_PRIVATE_KEY=`| Chave privada do usuário SSH.                                                         |
 | `REMOTE_COMPOSE_DIR` | Diretório onde estão localizados os arquivos `docker-compose.yml` dos microsserviços. |
 
 > **Importante:** Não versionar o arquivo `.env` contendo credenciais reais.
