@@ -8,9 +8,9 @@
 
 Esta ferramenta automatiza o processo de **build** e **deploy** de microsserviços Java em ambientes ADS.
 
-O objetivo é agilizar testes e validações em servidores remotos, permitindo publicar imagens Docker sem a necessidade de enviá-las para um registro como o Docker Hub. Isso reduz significativamente o tempo entre a compilação e a disponibilização da aplicação para testes.
+O objetivo é agilizar testes e validações em servidores remotos, permitindo publicar imagens Docker diretamente no servidor de destino, sem a necessidade de enviá-las para um registry como Docker Hub ou Harbor.
 
-Além disso, o processo utiliza o **Maven apenas durante a etapa de build**. Em produção, o container final não depende do Maven instalado, resultando em imagens menores, mais seguras e com menos dependências.
+O processo utiliza o **Maven apenas durante a etapa de compilação**, dispensando sua instalação na imagem final. Como resultado, os containers ficam menores, mais leves e com menos dependências.
 
 ---
 
@@ -27,14 +27,27 @@ pip install pyyaml paramiko scp
 
 ## Configuração
 
-Antes de executar a ferramenta, configure o arquivo `.env` com as informações do servidor remoto onde o deploy será realizado.
+Antes de executar o script, crie ou configure o arquivo `.env` com os dados do servidor onde o deploy será realizado.
 
-Exemplo de parâmetros:
+Exemplo:
 
-* `REMOTE_HOST`
-* `REMOTE_USER`
-* `REMOTE_PATH`
-* Demais variáveis necessárias para o ambiente.
+```env
+REMOTE_HOST="192.168.0.209"
+REMOTE_USER="root"
+REMOTE_PASSWORD="sua_senha"
+REMOTE_COMPOSE_DIR="/opt/microsservicos/"
+```
+
+### Descrição das variáveis
+
+| Variável             | Descrição                                                                             |
+| -------------------- | ------------------------------------------------------------------------------------- |
+| `REMOTE_HOST`        | Endereço IP ou hostname do servidor remoto.                                           |
+| `REMOTE_USER`        | Usuário utilizado para conexão via SSH.                                               |
+| `REMOTE_PASSWORD`    | Senha do usuário SSH.                                                                 |
+| `REMOTE_COMPOSE_DIR` | Diretório onde estão localizados os arquivos `docker-compose.yml` dos microsserviços. |
+
+> **Importante:** Não versionar o arquivo `.env` contendo credenciais reais.
 
 ---
 
@@ -48,12 +61,12 @@ python app-ms-build-docker.py
 
 Durante a execução serão solicitadas as seguintes informações:
 
-1. Os microsserviços que deverão ser compilados e implantados.
-2. A branch correspondente à tarefa.
+1. Microsserviço(s) que deseja publicar.
+2. Branch correspondente à tarefa.
 
-**Exemplo:**
+Exemplo:
 
-```
+```text
 Projeto: api-nova
 Branch: BUG-01
 ```
@@ -66,17 +79,18 @@ Para cada projeto informado, o script executa automaticamente as seguintes etapa
 
 1. Compila o projeto utilizando Maven.
 2. Gera a imagem Docker.
-3. Transfere a imagem para o servidor definido em `REMOTE_HOST`.
-4. Carrega a imagem no servidor remoto.
-5. Atualiza ou inicia o container correspondente.
+3. Exporta a imagem.
+4. Transfere a imagem para o servidor configurado em `REMOTE_HOST`.
+5. Importa a imagem no servidor remoto.
+6. Atualiza ou inicia o container correspondente utilizando o ambiente localizado em `REMOTE_COMPOSE_DIR`.
 
-Quando mais de um projeto é informado, o processo ocorre **sequencialmente**, concluindo todo o ciclo de **build** e **deploy** de um projeto antes de iniciar o próximo.
+Caso sejam informados vários projetos, o processo ocorre **sequencialmente**, finalizando completamente o build e o deploy de um projeto antes de iniciar o próximo.
 
 ---
 
 ## Observações
 
-* Não é necessário publicar imagens em um registry (Docker Hub, Harbor, etc.) para realizar testes.
-* O processo foi desenvolvido para acelerar implantações em ambientes internos.
-* A utilização de um build em múltiplos estágios permite que o Maven seja usado apenas durante a compilação, mantendo a imagem final mais enxuta.
-* Caso ocorra alguma falha durante o processamento de um projeto, os projetos seguintes não serão iniciados até que o problema seja resolvido.
+* Não é necessário utilizar Docker Hub ou outro registry para testes internos.
+* Ideal para validação rápida de tarefas em servidores ADS.
+* A imagem gerada para produção não contém Maven, reduzindo seu tamanho e a superfície de ataque.
+* Em caso de falha durante o deploy de um projeto, o processamento é interrompido antes de iniciar o próximo, facilitando a identificação do problema.
